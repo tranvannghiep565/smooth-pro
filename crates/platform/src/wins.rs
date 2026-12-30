@@ -73,6 +73,18 @@ fn overlay_style(ex: WINDOW_EX_STYLE) -> bool {
     click_through(ex) || ex.contains(WS_EX_NOACTIVATE)
 }
 
+/// Owned windows with a title bar are listed too; MicroStation also gets its tool windows.
+fn extra_window(h: HWND, ex: WINDOW_EX_STYLE) -> bool {
+    let style = unsafe { GetWindowLongW(h, GWL_STYLE) } as u32;
+    if ex.contains(WS_EX_NOACTIVATE) || style & WS_CAPTION.0 != WS_CAPTION.0 {
+        return false;
+    }
+    if !ex.contains(WS_EX_TOOLWINDOW) {
+        return true;
+    }
+    process_path(pid(h)).is_some_and(|p| p.rsplit('\\').next().is_some_and(|f| f.eq_ignore_ascii_case("ustation.exe")))
+}
+
 /// Would the taskbar show it?
 fn on_taskbar(h: HWND) -> bool {
     unsafe {
@@ -84,7 +96,7 @@ fn on_taskbar(h: HWND) -> bool {
             return false;
         }
         let forced = ex.contains(WS_EX_APPWINDOW);
-        if !forced && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) {
+        if !forced && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) && !extra_window(h, ex) {
             return false;
         }
         // Apps may ask the taskbar to leave a window out.
